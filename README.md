@@ -35,13 +35,24 @@ CaseTrack gives a single user a clean workflow for managing a queue of cases:
 - Filter the list by status.
 - See validation errors inline, plus loading, empty, no-match, and server-error states.
 
+## Screenshots
+
+All screenshots use the 8 invented `SYNTHETIC` seed rows — no real, customer, or patient data.
+
+![Case list with synthetic data](docs/screenshots/case-track-list.png)
+
+![Filtered to in-progress cases](docs/screenshots/case-track-filter.png)
+
+![Detail edit view for a synthetic case](docs/screenshots/case-track-edit.png)
+
 ## Demo instructions
 
-No screenshot is checked in (the repo contains no image assets). To run the demo locally:
+To run the demo locally:
 
 1. Follow [Setup](#setup) and [Development](#development).
-2. Open <http://localhost:5173>.
-3. Walk through each state:
+2. Optional: `npm run seed:synthetic` inserts 8 rows prefixed `SYNTHETIC` so the list is populated — skip it to see the empty state instead.
+3. Open <http://localhost:5173>.
+4. Walk through each state:
    - **Loading** — the spinner appears while the first list request is in flight (throttle the network in devtools to see it).
    - **Empty** — with no rows in the database, the list shows "No cases yet".
    - **Create** — fill the "New case" form and submit; the new case appears at the top of the list.
@@ -49,6 +60,8 @@ No screenshot is checked in (the repo contains no image assets). To run the demo
    - **Detail / edit** — click a case card, change fields or status, then "Save changes".
    - **Filter** — choose a status; when nothing matches you get the "No matching cases" state with a "Clear filter" action.
    - **Server error** — stop the API server and click "Try again" in the UI to see the error state with retry.
+
+**Portfolio screenshots:** the images above were captured after seeding the 8 `SYNTHETIC` rows. To reproduce them, seed the data, run the app, and capture the list, filter, and detail/edit views.
 
 ## Requirements
 
@@ -160,7 +173,7 @@ npm run format:check  # Prettier check (used in CI)
 
 ```bash
 npm run build         # server: tsc -> server/dist; client: Vite -> client/dist
-npm run start         # run the compiled server (after build)
+npm run start --workspace server   # run the compiled server (after build)
 ```
 
 In `NODE_ENV=production` the API serves `client/dist` as static files (SPA fallback for non-`/api` routes), so a single process can host the whole app.
@@ -275,6 +288,7 @@ PostgreSQL (CHECK constraints as the last line of defense)
     │   ├── migrations/001_create_cases.sql
     │   ├── src/
     │   │   ├── index.ts          # config check, migrations, listen, shutdown
+    │   │   ├── load-env.ts       # loads .env from the case-track root (documented location)
     │   │   ├── app.ts            # Express app factory (injectable repository)
     │   │   ├── config.ts         # Zod-validated env (values never logged)
     │   │   ├── errors.ts         # HttpError + safe response bodies
@@ -326,4 +340,4 @@ PostgreSQL (CHECK constraints as the last line of defense)
 - URL-synced filter/selection (query params) and deep links.
 - Soft delete + deleted-status filter; bulk status updates.
 - Rate limiting, request IDs, and OpenAPI documentation.
-- Playwright end-to-end tests and a checked-in screenshot.
+- Playwright end-to-end tests (current screenshots were captured manually via headless Chrome).

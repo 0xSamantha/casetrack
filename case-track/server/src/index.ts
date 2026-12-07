@@ -45,6 +45,14 @@ async function main(): Promise<void> {
     connectionString: config.appDatabaseUrl,
     max: 10,
   });
+  // pg emits 'error' on idle pooled clients when the database goes away;
+  // without a listener Node treats that as fatal and crashes the process.
+  pool.on('error', (error) => {
+    logger.error('db_pool_error', {
+      name: error.name,
+      code: (error as Error & { code?: string }).code,
+    });
+  });
 
   const repo = new PgCaseRepository(pool);
   const app = createApp({
