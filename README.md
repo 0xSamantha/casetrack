@@ -1,5 +1,7 @@
 # CaseTrack v0.1
 
+[![CI](https://github.com/0xSamantha/casetrack/actions/workflows/ci.yml/badge.svg)](https://github.com/0xSamantha/casetrack/actions/workflows/ci.yml)
+
 A polished, single-resource **case-management dashboard**: create, list, inspect, edit, and filter cases with validated input and explicit loading / empty / no-match / error states.
 
 > Demo application with **synthetic data only**. It makes no regulatory-compliance or production-readiness claims, and it is not intended for real customer, patient, or proprietary data.

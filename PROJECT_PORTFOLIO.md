@@ -1,17 +1,19 @@
 # CaseTrack — Project Portfolio
 
 > Companion document to [README.md](README.md). Everything below is grounded in what this repository actually contains and what was actually verified. Synthetic data only; no regulatory or production-readiness claims.
+>
+> **Repository:** <https://github.com/0xSamantha/casetrack> · **CI:** [all 4 jobs green on the hosted runner](https://github.com/0xSamantha/casetrack/actions/runs/47924445099)
 
 ---
 
 ## 1. 60-second project pitch
 
-CaseTrack is a full-stack case-management dashboard I built end to end: a React 19 + TypeScript front end, an Express 5 + TypeScript API, and PostgreSQL persistence — all validated with Zod, tested at three layers, and wired into a GitHub Actions CI pipeline. You can create a case, list and filter the queue by status, open a detail view, and edit title, description, priority, and status — with inline validation errors plus explicit loading, empty, no-match, and server-error states. The security posture is deliberate for a demo: strict schemas that reject unknown fields, parameterized SQL only, a least-privilege database role, server-managed timestamps, and error responses that never leak stacks or database messages. Unit tests run against an in-memory repository for speed, while integration tests run the same API against real PostgreSQL in CI — 56 automated tests total, plus format/lint/typecheck/build gates. It runs locally from a clean checkout with Docker Compose, and in production mode a single Node process serves both the API and the built SPA.
+CaseTrack is a full-stack case-management dashboard I built end to end: a React 19 + TypeScript front end, an Express 5 + TypeScript API, and PostgreSQL persistence — all validated with Zod, tested at three layers, and wired into a GitHub Actions CI pipeline that passes on the hosted runner. You can create a case, list and filter the queue by status, open a detail view, and edit title, description, priority, and status — with inline validation errors plus explicit loading, empty, no-match, and server-error states. The security posture is deliberate for a demo: strict schemas that reject unknown fields, parameterized SQL only, a least-privilege database role, server-managed timestamps, and error responses that never leak stacks or database messages. Unit tests run against an in-memory repository for speed, while integration tests run the same API against real PostgreSQL in CI — 56 automated tests total, plus format/lint/typecheck/build gates. It runs locally from a clean checkout with Docker Compose, and in production mode a single Node process serves both the API and the built SPA.
 
 ## 2. Honest resume bullets (verified claims only)
 
 - Built a full-stack case-management dashboard (**React 19 + TypeScript, Express 5, PostgreSQL, Zod**) with create/list/detail/edit/filter workflows and explicit loading, empty, no-match, and error states.
-- Wrote **56 automated tests** — 34 server unit (Supertest + in-memory repository), 18 client (Vitest + React Testing Library), 4 integration against **real PostgreSQL** — plus a **GitHub Actions** pipeline covering format, lint, typecheck, unit, integration, and production build.
+- Wrote **56 automated tests** — 34 server unit (Supertest + in-memory repository), 18 client (Vitest + React Testing Library), 4 integration against **real PostgreSQL** — plus a **GitHub Actions** pipeline (format, lint, typecheck, unit, integration, production build) that passes on the hosted runner.
 - Hardened the data path: **strict Zod schemas** (unknown fields rejected), **parameterized SQL with a column whitelist**, **least-privilege DB role** for runtime queries, server-managed timestamps, and **safe error responses** (generic 500s, structured logs with no payloads or DB messages).
 - Verified resilience by fault injection: with the database stopped, the process **stays up**, requests return generic `INTERNAL_ERROR`/`503`, and full recovery occurs when the database returns.
 
@@ -24,7 +26,7 @@ CaseTrack is a full-stack case-management dashboard I built end to end: a React 
 | Validation  | Zod 4 strict schemas at the edge; PostgreSQL CHECK constraints as the last line of defense                                                                                                                                                         |
 | Persistence | PostgreSQL 16 (Docker Compose locally); plain-SQL migrations tracked in `schema_migrations`, applied transactionally and idempotently on boot; `PgCaseRepository` behind a `CaseRepository` interface                                              |
 | Security    | Least-privilege `casetrack_app` role (runtime) vs. owner role (migrations); parameterized SQL only; no `dangerouslySetInnerHTML`; `.env` gitignored; config errors print field names, never values                                                 |
-| Quality     | ESLint 10 flat config, Prettier, `tsc --noEmit`, Vitest (unit + integration), GitHub Actions CI (5 jobs), production build that serves the SPA from Express                                                                                        |
+| Quality     | ESLint 10 flat config, Prettier, `tsc --noEmit`, Vitest (unit + integration), GitHub Actions CI (4 jobs: format/lint/typecheck, unit, integration, build), production build that serves the SPA from Express                                                                                        |
 | DX          | npm workspaces, `concurrently` dev server with Vite `/api` proxy, `db:up/down/reset`, synthetic seed script, `.env.example`                                                                                                                        |
 
 ## 4. What was tested
@@ -35,6 +37,7 @@ All of the following were run and inspected in this repository (not assumed):
 - **34 server unit tests** — create/list/get/patch happy paths, every validation rule (missing/blank/121-char title, 2000-char description, bad priority, invalid status filter, invalid UUID), unknown-field and `id`/`createdAt`/`updatedAt` injection rejection, invalid JSON, 404s, partial patch semantics, `updatedAt` advancement, CORS header, health, JSON 404 for unknown API routes, generic 500s without stacks/DB text, 503 when the DB is unreachable.
 - **18 client tests** — loading state, render from server, empty state, server-error state with retry recovery, network-failure error state, status-filter query, no-match state with clear-filter, accessible labels/landmarks; create form (happy path, client-side invalid without API call, server field errors, duplicate-submit guard); detail view (load, PATCH status, PATCH all fields, back navigation).
 - **4 integration tests against real PostgreSQL** — full create → list → get → update → filter round trip, quotes/special characters through parameterized SQL, database-level constraint enforcement, 404 after real delete/miss.
+- **GitHub Actions CI** — [run 47924445099](https://github.com/0xSamantha/casetrack/actions/runs/47924445099) passed all 4 jobs on `ubuntu-latest` for commit `501e4c6`: format/lint/typecheck, unit tests, integration tests against a real `postgres:16-alpine` service, and the production build.
 - **Live production smoke** (compiled server + real DB): health, create (201), list, get, PATCH of all four fields with `updatedAt` advance, status filter, all validation failures returning correct codes/messages, invalid JSON → `INVALID_JSON`, unknown route → 404, missing case → 404, static serving + SPA fallback in `NODE_ENV=production`.
 - **Development proxy flow** (API on 3100, Vite on 5180 proxying `/api`): health, list, create, get, PATCH of all four fields, status filter, validation `400`, and missing-case `404` all through the Vite proxy; the SPA loaded in headless Chrome with no JS console errors (only a benign `/favicon.ico` 404) and no secret-like strings in the rendered DOM; screenshots captured from the 8 `SYNTHETIC` rows.
 - **Fault-injection run**: database stopped mid-flight → process survives, `POST` returns generic 500, health returns 503, log line is structured (`db_pool_error` with name/code only), full recovery after the database restarts.
@@ -43,7 +46,6 @@ All of the following were run and inspected in this repository (not assumed):
 ## 5. What was not tested / not built
 
 - **No browser end-to-end tests** — Playwright/Cypress are not configured; UI behavior is covered by jsdom tests only. Screenshots of the list, filter, and detail/edit views (synthetic data only) are checked in under `docs/screenshots/`, captured manually with headless Chrome.
-- **GitHub Actions has never executed on a runner** — the workflow is written and its exact commands pass locally, but there is no remote repository yet.
 - **No load/performance testing, no security audit or penetration test.**
 - **Not built (out of scope for v0.1):** authentication/authorization, pagination, optimistic locking, audit trail, soft delete, rate limiting, request IDs, OpenAPI docs, URL-synced filters, any AI/ML, any cloud deployment.
 - **Full `npm run dev` proxy flow** was verified end-to-end on alternate ports (API 3100, Vite 5180) because host port 3000 is occupied by an unrelated local application — environment issue, not a repo defect. The default 3000/5173 combination was not exercised on this machine. `db:reset` was not run (destructive by design).
@@ -99,7 +101,7 @@ A: Optimistic concurrency using `updatedAt` as a version token (last-write-wins 
 - No optimistic locking — concurrent edits are last-write-wins.
 - `description` cannot be cleared to `null` via PATCH (empty string only).
 - Filter/selection state is not reflected in the URL.
-- No browser E2E tests (screenshots were captured manually, not by a committed suite); CI never run on a hosted runner (no remote yet).
+- No browser E2E tests (screenshots were captured manually, not by a committed suite).
 - Demo application: not audited, not production-hardened, not compliant with any regulatory framework.
 
 ## 10. Next improvements
@@ -107,5 +109,4 @@ A: Optimistic concurrency using `updatedAt` as a version token (last-write-wins 
 1. Optimistic concurrency (`updatedAt` as a version token + 409 conflict handling).
 2. Pagination/sorting and URL-synced filter state.
 3. Committed Playwright E2E suite (current screenshots were captured manually via headless Chrome + CDP).
-4. Push to a remote so the GitHub Actions workflow actually runs on a runner.
-5. AuthN/AuthZ, request IDs, rate limiting, and an OpenAPI document — only if the scope ever grows beyond a demo.
+4. AuthN/AuthZ, request IDs, rate limiting, and an OpenAPI document — only if the scope ever grows beyond a demo.
