@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: casetrack-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-casetrack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-casetrack}
+      POSTGRES_DB: ${POSTGRES_DB:-casetrack}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - casetrack_pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-casetrack} -d ${POSTGRES_DB:-casetrack}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  casetrack_pgdata:
