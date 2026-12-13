@@ -1,4 +1,12 @@
-import type { ApiErrorBody, Case, CreateCaseInput, FieldError, UpdateCaseInput } from './types';
+import type {
+  ApiErrorBody,
+  Case,
+  CaseListResponse,
+  CaseStatus,
+  CreateCaseInput,
+  FieldError,
+  UpdateCaseInput,
+} from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -66,10 +74,21 @@ function jsonInit(method: string, body: unknown): RequestInit {
   };
 }
 
+export interface ListCasesParams {
+  status?: CaseStatus;
+  limit: number;
+  offset: number;
+}
+
 export const api = {
-  listCases(status?: string): Promise<{ cases: Case[] }> {
-    const query = status ? `?status=${encodeURIComponent(status)}` : '';
-    return request<{ cases: Case[] }>(`/api/cases${query}`);
+  listCases({ status, limit, offset }: ListCasesParams): Promise<CaseListResponse> {
+    const query = new URLSearchParams();
+    if (status !== undefined) {
+      query.set('status', status);
+    }
+    query.set('limit', String(limit));
+    query.set('offset', String(offset));
+    return request<CaseListResponse>(`/api/cases?${query.toString()}`);
   },
 
   getCase(id: string): Promise<{ case: Case }> {

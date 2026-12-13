@@ -13,7 +13,8 @@
     "test:watch": "vitest tests/unit",
     "test:integration": "vitest run tests/integration",
     "migrate": "tsx src/db/migrate-cli.ts",
-    "seed:synthetic": "tsx src/db/seed-synthetic.ts"
+    "seed:synthetic": "tsx src/db/seed-synthetic.ts",
+    "e2e:server": "tsx tests/e2e/fixture-server.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

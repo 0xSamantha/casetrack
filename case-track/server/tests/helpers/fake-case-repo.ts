@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  CaseListResult,
   CaseRecord,
   CaseRepository,
-  CaseStatus,
   CreateCaseInput,
+  ListCasesInput,
   UpdateCaseInput,
 } from '../../src/types';
 
@@ -40,11 +41,15 @@ export function createFakeRepo(seed: CaseRecord[] = []): FakeCaseRepository {
     async ping(): Promise<void> {
       /* always healthy */
     },
-    async list(status?: CaseStatus): Promise<CaseRecord[]> {
+    async list({ status, limit, offset }: ListCasesInput): Promise<CaseListResult> {
       const all = [...store.values()].sort(
         (a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
       );
-      return status ? all.filter((record) => record.status === status) : all;
+      const filtered = status ? all.filter((record) => record.status === status) : all;
+      return {
+        cases: filtered.slice(offset, offset + limit),
+        total: filtered.length,
+      };
     },
     async getById(id: string): Promise<CaseRecord | null> {
       return store.get(id) ?? null;

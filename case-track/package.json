@@ -22,6 +22,9 @@
     "test:server": "npm run test --workspace server",
     "test:client": "npm run test --workspace client",
     "test:integration": "npm run test:integration --workspace server",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "e2e:server": "npm run e2e:server --workspace server",
     "migrate": "npm run migrate --workspace server",
     "seed:synthetic": "npm run seed:synthetic --workspace server",
     "db:up": "docker compose up -d postgres",
@@ -30,6 +33,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",

@@ -27,6 +27,17 @@ export interface UpdateCaseInput {
   status?: CaseStatus;
 }
 
+export interface ListCasesInput {
+  status?: CaseStatus;
+  limit: number;
+  offset: number;
+}
+
+export interface CaseListResult {
+  cases: CaseRecord[];
+  total: number;
+}
+
 export interface FieldError {
   path: string;
   message: string;
@@ -42,7 +53,7 @@ export interface ApiErrorBody {
 
 export interface CaseRepository {
   ping(): Promise<void>;
-  list(status?: CaseStatus): Promise<CaseRecord[]>;
+  list(input: ListCasesInput): Promise<CaseListResult>;
   getById(id: string): Promise<CaseRecord | null>;
   create(input: CreateCaseInput): Promise<CaseRecord>;
   update(id: string, input: UpdateCaseInput): Promise<CaseRecord | null>;

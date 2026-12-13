@@ -2,7 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import App from './App';
-import { installFetchMock, jsonResponse, validationErrorBody } from './test/test-utils';
+import type { Case } from './types';
+import {
+  installFetchMock,
+  jsonResponse,
+  listResponse,
+  validationErrorBody,
+} from './test/test-utils';
 
 describe('CreateCaseForm', () => {
   it('creates a valid case and resets the form', async () => {
@@ -17,8 +23,9 @@ describe('CreateCaseForm', () => {
       updatedAt: '2026-12-01T12:00:00.000Z',
     };
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(200, { cases: [] }))
-      .mockResolvedValueOnce(jsonResponse(201, { case: created }));
+      .mockResolvedValueOnce(jsonResponse(200, listResponse([])))
+      .mockResolvedValueOnce(jsonResponse(201, { case: created }))
+      .mockResolvedValueOnce(jsonResponse(200, listResponse([created as Case])));
 
     const user = userEvent.setup();
     render(<App />);
@@ -31,7 +38,7 @@ describe('CreateCaseForm', () => {
 
     expect(await screen.findByText(`Case created: ${created.title}`)).toBeInTheDocument();
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     const [, init] = fetchMock.mock.calls[1]!;
     expect(init.method).toBe('POST');
     expect(JSON.parse(init.body as string)).toEqual({
@@ -41,12 +48,12 @@ describe('CreateCaseForm', () => {
     });
 
     expect(screen.getByLabelText(/^Title/)).toHaveValue('');
-    expect(screen.getByText(created.title)).toBeInTheDocument();
+    expect(await screen.findByText(created.title)).toBeInTheDocument();
   });
 
   it('rejects an invalid case client-side without calling the API', async () => {
     const fetchMock = installFetchMock();
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { cases: [] }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, listResponse([])));
 
     const user = userEvent.setup();
     render(<App />);
@@ -62,7 +69,7 @@ describe('CreateCaseForm', () => {
   it('shows server validation errors on the matching field', async () => {
     const fetchMock = installFetchMock();
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(200, { cases: [] }))
+      .mockResolvedValueOnce(jsonResponse(200, listResponse([])))
       .mockResolvedValueOnce(
         jsonResponse(
           400,
@@ -95,15 +102,17 @@ describe('CreateCaseForm', () => {
       createdAt: '2026-12-01T12:05:00.000Z',
       updatedAt: '2026-12-01T12:05:00.000Z',
     };
-    fetchMock.mockResolvedValueOnce(jsonResponse(200, { cases: [] }));
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, listResponse([])));
 
     let resolveCreate!: (response: Response) => void;
-    fetchMock.mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveCreate = resolve;
-        }),
-    );
+    fetchMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveCreate = resolve;
+          }),
+      )
+      .mockResolvedValue(jsonResponse(200, listResponse([created as Case])));
 
     const user = userEvent.setup();
     render(<App />);
@@ -128,6 +137,6 @@ describe('CreateCaseForm', () => {
     expect(await screen.findByText(`Case created: ${created.title}`)).toBeInTheDocument();
 
     await waitFor(() => expect(submitButton).toBeEnabled());
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

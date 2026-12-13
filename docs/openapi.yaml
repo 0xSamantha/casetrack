@@ -1,0 +1,477 @@
+openapi: 3.1.0
+info:
+  title: CaseTrack API
+  version: 0.1.0
+  summary: Local demo API for a single-resource case-management dashboard.
+  license:
+    name: GNU General Public License v3.0
+    url: https://www.gnu.org/licenses/gpl-3.0.html
+  description: |
+    CaseTrack is a local portfolio/demo application. This specification documents
+    the API implemented by `case-track/server/src/app.ts`.
+
+    **Scope and limitations**
+
+    - **Synthetic data only.** Examples and seed records are fictional and marked
+      `SYNTHETIC`. Do not send real customer, patient, or proprietary data.
+    - **No authentication or authorization.** Anyone who can reach the API can
+      read and modify cases. Do not expose it to an untrusted network.
+    - **Not production-ready and no compliance claim.** This is not a hardened,
+      audited, or regulatory-compliant system.
+    - There is no rate limiting, audit trail, optimistic locking, or soft delete.
+    - Errors never include stack traces or database details. Unknown API routes
+      return a JSON `NOT_FOUND` response.
+
+    All request and response bodies are JSON. Timestamps are server-generated
+    ISO-8601 strings; clients cannot supply `id`, `createdAt`, or `updatedAt`.
+servers:
+  - url: http://localhost:3000
+    description: Local development API (the Vite dev server proxies `/api` here)
+security: []
+tags:
+  - name: Health
+    description: Service and database reachability.
+  - name: Cases
+    description: Create, list, read, and update synthetic cases.
+paths:
+  /api/health:
+    get:
+      operationId: getHealth
+      tags: [Health]
+      summary: Check API and database health
+      description: |
+        Returns `200` when a database round trip succeeds, otherwise `503`.
+        The response never includes connection details or raw database errors.
+      responses:
+        '200':
+          description: Service and database are reachable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+                db: up
+        '503':
+          description: The database is unreachable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: SERVICE_UNAVAILABLE
+                  message: Service unavailable
+                  details: []
+
+  /api/cases:
+    get:
+      operationId: listCases
+      tags: [Cases]
+      summary: List cases with server-side pagination
+      description: |
+        Returns one page of cases ordered deterministically by
+        `createdAt DESC, id ASC`. `total` counts only records matching the active
+        `status` filter, and `hasMore` is `true` exactly when
+        `offset + cases.length < total`.
+
+        Query values are validated strictly. Non-numeric, decimal, negative,
+        repeated/array, or out-of-range values are rejected with
+        `400 VALIDATION_ERROR`; they are never silently clamped.
+      parameters:
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: A page of cases and pagination metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseListResponse'
+              example:
+                cases:
+                  - id: 6f1c1c0e-8d6b-4f0e-9e8f-1f9c2b3a4d5e
+                    title: SYNTHETIC — Reconcile demo invoice batch
+                    description: Synthetic demo record. Investigate a fictional invoice discrepancy.
+                    status: open
+                    priority: high
+                    createdAt: '2026-01-12T09:30:00.000Z'
+                    updatedAt: '2026-01-12T09:30:00.000Z'
+                pagination:
+                  limit: 10
+                  offset: 0
+                  total: 27
+                  hasMore: true
+        '400':
+          description: Invalid query value (status, limit, or offset).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Request validation failed
+                  details:
+                    - path: limit
+                      message: limit must be at most 50
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createCase
+      tags: [Cases]
+      summary: Create a case
+      description: |
+        Creates a case with server-generated `id`, `status` (default `open`),
+        `createdAt`, and `updatedAt`. The title is trimmed before validation.
+        Unknown fields (including `id`, `createdAt`, and `updatedAt`) are
+        rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCaseRequest'
+            example:
+              title: SYNTHETIC — New demo case
+              description: Synthetic demo record. Created by an API example.
+              priority: medium
+      responses:
+        '201':
+          description: The case was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseResponse'
+              example:
+                case:
+                  id: 6f1c1c0e-8d6b-4f0e-9e8f-1f9c2b3a4d5e
+                  title: SYNTHETIC — New demo case
+                  description: Synthetic demo record. Created by an API example.
+                  status: open
+                  priority: medium
+                  createdAt: '2026-01-12T09:30:00.000Z'
+                  updatedAt: '2026-01-12T09:30:00.000Z'
+        '400':
+          description: |
+            The body failed validation, or the request body was not valid JSON
+            (`INVALID_JSON`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                validation:
+                  summary: Unknown field or invalid value
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Request validation failed
+                      details:
+                        - path: title
+                          message: Title is required
+                invalidJson:
+                  summary: Body is not parseable JSON
+                  value:
+                    error:
+                      code: INVALID_JSON
+                      message: Request body is not valid JSON
+                      details: []
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/cases/{id}:
+    parameters:
+      - $ref: '#/components/parameters/CaseId'
+    get:
+      operationId: getCase
+      tags: [Cases]
+      summary: Get one case by id
+      responses:
+        '200':
+          description: The requested case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseResponse'
+        '400':
+          description: The id is not a valid UUID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: Request validation failed
+                  details:
+                    - path: id
+                      message: Case id must be a valid UUID
+        '404':
+          $ref: '#/components/responses/CaseNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      operationId: updateCase
+      tags: [Cases]
+      summary: Partially update a case
+      description: |
+        Accepts any subset of `title`, `description`, `priority`, and `status`.
+        Omitted fields are preserved. `updatedAt` is set to the current server
+        time. Unknown fields (including `id`, `createdAt`, and `updatedAt`) are
+        rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCaseRequest'
+            example:
+              status: in progress
+              priority: low
+      responses:
+        '200':
+          description: The updated case.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseResponse'
+              example:
+                case:
+                  id: 6f1c1c0e-8d6b-4f0e-9e8f-1f9c2b3a4d5e
+                  title: SYNTHETIC — New demo case
+                  description: Synthetic demo record. Created by an API example.
+                  status: in progress
+                  priority: low
+                  createdAt: '2026-01-12T09:30:00.000Z'
+                  updatedAt: '2026-01-12T10:15:00.000Z'
+        '400':
+          description: |
+            The id is not a valid UUID, the body failed validation, or the body
+            was not valid JSON (`INVALID_JSON`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/CaseNotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    StatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Return only cases with this status.
+      schema:
+        $ref: '#/components/schemas/CaseStatus'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of cases to return. Defaults to 10.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 10
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: Number of matching cases to skip. Defaults to 0.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    CaseId:
+      name: id
+      in: path
+      required: true
+      description: Case UUID.
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    CaseNotFound:
+      description: No case exists with that UUID.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: NOT_FOUND
+              message: Case not found
+              details: []
+    InternalError:
+      description: |
+        An unexpected failure. The message is generic and never contains raw
+        database errors, stack traces, or secrets.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: An unexpected error occurred
+              details: []
+
+  schemas:
+    CaseStatus:
+      type: string
+      enum: [open, in progress, closed]
+    CasePriority:
+      type: string
+      enum: [low, medium, high]
+    Case:
+      type: object
+      additionalProperties: false
+      required: [id, title, description, status, priority, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Server-generated identifier.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Trimmed, non-blank, at most 120 characters.
+        description:
+          type: [string, 'null']
+          maxLength: 2000
+          description: Optional free text, at most 2000 characters.
+        status:
+          $ref: '#/components/schemas/CaseStatus'
+        priority:
+          $ref: '#/components/schemas/CasePriority'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateCaseRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Required. Trimmed; blank titles are rejected.
+        description:
+          type: string
+          maxLength: 2000
+          description: Optional. At most 2000 characters.
+        priority:
+          allOf:
+            - $ref: '#/components/schemas/CasePriority'
+          default: medium
+    UpdateCaseRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Any subset of the editable fields. An empty object is accepted and only
+        advances `updatedAt`; omitted fields are preserved.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        priority:
+          $ref: '#/components/schemas/CasePriority'
+        status:
+          $ref: '#/components/schemas/CaseStatus'
+    Pagination:
+      type: object
+      additionalProperties: false
+      required: [limit, offset, total, hasMore]
+      properties:
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        offset:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+          description: Count of all records matching the active status filter.
+        hasMore:
+          type: boolean
+          description: True exactly when `offset + cases.length < total`.
+    CaseListResponse:
+      type: object
+      additionalProperties: false
+      required: [cases, pagination]
+      properties:
+        cases:
+          type: array
+          items:
+            $ref: '#/components/schemas/Case'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+    CaseResponse:
+      type: object
+      additionalProperties: false
+      required: [case]
+      properties:
+        case:
+          $ref: '#/components/schemas/Case'
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status, db]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        db:
+          type: string
+          enum: [up]
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [path, message]
+      properties:
+        path:
+          type: string
+          description: Dot-separated field path, for example `title` or `limit`.
+        message:
+          type: string
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - INVALID_JSON
+                - NOT_FOUND
+                - INTERNAL_ERROR
+                - SERVICE_UNAVAILABLE
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                $ref: '#/components/schemas/ErrorDetail'

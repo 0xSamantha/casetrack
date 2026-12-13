@@ -115,4 +115,70 @@ describeWithPg('cases API against real PostgreSQL', () => {
       .expect(404);
     expect(response.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('paginates with a filtered total and stable ordering', async () => {
+    await pool.query('TRUNCATE cases');
+
+    for (let index = 1; index <= 25; index += 1) {
+      const status = index <= 12 ? 'open' : index <= 20 ? 'in progress' : 'closed';
+      const createdAt = new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString();
+      await pool.query(
+        `INSERT INTO cases (title, description, status, priority, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $5)`,
+        [
+          `SYNTHETIC — Page case ${String(index).padStart(2, '0')}`,
+          'Synthetic pagination fixture.',
+          status,
+          'medium',
+          createdAt,
+        ],
+      );
+    }
+
+    const firstPage = await request(app).get('/api/cases?limit=10&offset=0').expect(200);
+    expect(firstPage.body.cases).toHaveLength(10);
+    expect(firstPage.body.cases[0].title).toBe('SYNTHETIC — Page case 25');
+    expect(firstPage.body.cases[9].title).toBe('SYNTHETIC — Page case 16');
+    expect(firstPage.body.pagination).toEqual({
+      limit: 10,
+      offset: 0,
+      total: 25,
+      hasMore: true,
+    });
+
+    const secondPage = await request(app).get('/api/cases?limit=10&offset=10').expect(200);
+    expect(secondPage.body.cases[0].title).toBe('SYNTHETIC — Page case 15');
+    expect(secondPage.body.cases[9].title).toBe('SYNTHETIC — Page case 06');
+    expect(secondPage.body.pagination).toEqual({
+      limit: 10,
+      offset: 10,
+      total: 25,
+      hasMore: true,
+    });
+
+    const lastPage = await request(app).get('/api/cases?limit=10&offset=20').expect(200);
+    expect(lastPage.body.cases).toHaveLength(5);
+    expect(lastPage.body.cases[0].title).toBe('SYNTHETIC — Page case 05');
+    expect(lastPage.body.cases[4].title).toBe('SYNTHETIC — Page case 01');
+    expect(lastPage.body.pagination).toEqual({
+      limit: 10,
+      offset: 20,
+      total: 25,
+      hasMore: false,
+    });
+
+    const filtered = await request(app)
+      .get('/api/cases?status=open&limit=10&offset=10')
+      .expect(200);
+    expect(filtered.body.cases.map((record: { title: string }) => record.title)).toEqual([
+      'SYNTHETIC — Page case 02',
+      'SYNTHETIC — Page case 01',
+    ]);
+    expect(filtered.body.pagination).toEqual({
+      limit: 10,
+      offset: 10,
+      total: 12,
+      hasMore: false,
+    });
+  });
 });

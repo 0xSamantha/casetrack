@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Case } from '../types';
+import type { Case, CaseListResponse, Pagination } from '../types';
 
 /** Builds a minimal Response-like object for fetch mocks. */
 export function jsonResponse(status: number, body: unknown): Response {
@@ -8,6 +8,22 @@ export function jsonResponse(status: number, body: unknown): Response {
     status,
     json: async () => body,
   } as unknown as Response;
+}
+
+/** Builds a server-shaped list response with pagination metadata. */
+export function listResponse(cases: Case[], overrides: Partial<Pagination> = {}): CaseListResponse {
+  const limit = overrides.limit ?? 10;
+  const offset = overrides.offset ?? 0;
+  const total = overrides.total ?? cases.length;
+  return {
+    cases,
+    pagination: {
+      limit,
+      offset,
+      total,
+      hasMore: overrides.hasMore ?? offset + cases.length < total,
+    },
+  };
 }
 
 export function installFetchMock(): ReturnType<typeof vi.fn> {

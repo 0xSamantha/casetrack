@@ -73,6 +73,37 @@ jobs:
       - run: npm run migrate
       - run: npm run test:integration
 
+  browser-tests:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: case-track
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: case-track/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: case-track/playwright-report
+          retention-days: 7
+      - name: Upload Playwright test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: case-track/test-results
+          retention-days: 7
+
   build:
     name: Production build
     runs-on: ubuntu-latest

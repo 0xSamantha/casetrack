@@ -5,6 +5,7 @@ import App from './App';
 import {
   installFetchMock,
   jsonResponse,
+  listResponse,
   sampleCases,
   validationErrorBody,
 } from './test/test-utils';
@@ -16,9 +17,10 @@ function mockDetailFlow(
   patchResponse: Response,
 ): void {
   fetchMock
-    .mockResolvedValueOnce(jsonResponse(200, { cases: sampleCases }))
+    .mockResolvedValueOnce(jsonResponse(200, listResponse(sampleCases)))
     .mockResolvedValueOnce(jsonResponse(200, { case: target }))
-    .mockResolvedValueOnce(patchResponse);
+    .mockResolvedValueOnce(patchResponse)
+    .mockResolvedValue(jsonResponse(200, listResponse(sampleCases)));
 }
 
 async function openDetail(): Promise<void> {
@@ -30,7 +32,7 @@ describe('CaseDetail', () => {
   it('loads and shows case details', async () => {
     const fetchMock = installFetchMock();
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(200, { cases: sampleCases }))
+      .mockResolvedValueOnce(jsonResponse(200, listResponse(sampleCases)))
       .mockResolvedValueOnce(jsonResponse(200, { case: target }));
 
     render(<App />);
@@ -101,7 +103,7 @@ describe('CaseDetail', () => {
   it('rejects an invalid edit client-side without calling the API', async () => {
     const fetchMock = installFetchMock();
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(200, { cases: sampleCases }))
+      .mockResolvedValueOnce(jsonResponse(200, listResponse(sampleCases)))
       .mockResolvedValueOnce(jsonResponse(200, { case: target }));
 
     const user = userEvent.setup();
@@ -118,7 +120,7 @@ describe('CaseDetail', () => {
   it('shows server validation errors on patch', async () => {
     const fetchMock = installFetchMock();
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(200, { cases: sampleCases }))
+      .mockResolvedValueOnce(jsonResponse(200, listResponse(sampleCases)))
       .mockResolvedValueOnce(jsonResponse(200, { case: target }))
       .mockResolvedValueOnce(
         jsonResponse(400, validationErrorBody('title', 'Title must be 120 characters or fewer')),
@@ -140,7 +142,7 @@ describe('CaseDetail', () => {
   it('returns to the list with the back button', async () => {
     const fetchMock = installFetchMock();
     fetchMock
-      .mockResolvedValueOnce(jsonResponse(200, { cases: sampleCases }))
+      .mockResolvedValueOnce(jsonResponse(200, listResponse(sampleCases)))
       .mockResolvedValueOnce(jsonResponse(200, { case: target }));
 
     const user = userEvent.setup();

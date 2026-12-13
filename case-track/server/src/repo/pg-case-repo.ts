@@ -1,9 +1,10 @@
 import type { Pool } from 'pg';
 import type {
+  CaseListResult,
   CaseRecord,
   CaseRepository,
   CreateCaseInput,
-  CaseStatus,
+  ListCasesInput,
   UpdateCaseInput,
 } from '../types';
 
@@ -11,10 +12,14 @@ interface CaseRow {
   id: string;
   title: string;
   description: string | null;
-  status: CaseStatus;
+  status: CaseRecord['status'];
   priority: CaseRecord['priority'];
   created_at: Date;
   updated_at: Date;
+}
+
+interface CountRow {
+  count: number;
 }
 
 function mapRow(row: CaseRow): CaseRecord {
@@ -38,18 +43,28 @@ export class PgCaseRepository implements CaseRepository {
     await this.pool.query('SELECT 1');
   }
 
-  async list(status?: CaseStatus): Promise<CaseRecord[]> {
+  async list({ status, limit, offset }: ListCasesInput): Promise<CaseListResult> {
+    const filterValues: unknown[] = [];
+    let whereClause = '';
     if (status !== undefined) {
-      const result = await this.pool.query<CaseRow>(
-        'SELECT * FROM cases WHERE status = $1 ORDER BY created_at DESC, id ASC',
-        [status],
-      );
-      return result.rows.map(mapRow);
+      filterValues.push(status);
+      whereClause = ` WHERE status = $${filterValues.length}`;
     }
-    const result = await this.pool.query<CaseRow>(
-      'SELECT * FROM cases ORDER BY created_at DESC, id ASC',
+
+    const countResult = await this.pool.query<CountRow>(
+      `SELECT COUNT(*)::int AS count FROM cases${whereClause}`,
+      filterValues,
     );
-    return result.rows.map(mapRow);
+    const total = countResult.rows[0]?.count ?? 0;
+
+    const limitParam = filterValues.length + 1;
+    const offsetParam = filterValues.length + 2;
+    const rowsResult = await this.pool.query<CaseRow>(
+      `SELECT * FROM cases${whereClause} ORDER BY created_at DESC, id ASC LIMIT $${limitParam} OFFSET $${offsetParam}`,
+      [...filterValues, limit, offset],
+    );
+
+    return { cases: rowsResult.rows.map(mapRow), total };
   }
 
   async getById(id: string): Promise<CaseRecord | null> {

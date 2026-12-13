@@ -14,6 +14,8 @@ import {
 import { logger } from './logger';
 import type { CaseRepository } from './types';
 import {
+  CASE_LIST_DEFAULT_LIMIT,
+  CASE_LIST_DEFAULT_OFFSET,
   caseIdParamSchema,
   createCaseBodySchema,
   listQuerySchema,
@@ -65,8 +67,18 @@ export function createApp(options: AppOptions): express.Express {
   app.get('/api/cases', async (req, res, next) => {
     try {
       const query = parseOrThrow(listQuerySchema, req.query);
-      const cases = await repo.list(query.status);
-      res.json({ cases });
+      const limit = query.limit ?? CASE_LIST_DEFAULT_LIMIT;
+      const offset = query.offset ?? CASE_LIST_DEFAULT_OFFSET;
+      const { cases, total } = await repo.list({ status: query.status, limit, offset });
+      res.json({
+        cases,
+        pagination: {
+          limit,
+          offset,
+          total,
+          hasMore: offset + cases.length < total,
+        },
+      });
     } catch (error) {
       next(error);
     }

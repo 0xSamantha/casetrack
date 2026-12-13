@@ -182,9 +182,9 @@ describe('cases API - list and filter', () => {
   it('filters by a valid status', async () => {
     const app = buildApp(
       createFakeRepo([
-        makeCase({ title: 'Open A', status: 'open' }),
+        makeCase({ title: 'SYNTHETIC Open A', status: 'open' }),
         makeCase({ title: 'Closed B', status: 'closed' }),
-        makeCase({ title: 'Open C', status: 'open' }),
+        makeCase({ title: 'SYNTHETIC Open C', status: 'open' }),
       ]),
     );
 
@@ -207,6 +207,168 @@ describe('cases API - list and filter', () => {
     const app = buildApp(createFakeRepo([makeCase({ status: 'closed' })]));
     const response = await request(app).get('/api/cases?status=open').expect(200);
     expect(response.body.cases).toEqual([]);
+    expect(response.body.pagination).toEqual({
+      limit: 10,
+      offset: 0,
+      total: 0,
+      hasMore: false,
+    });
+  });
+
+  it('applies default pagination metadata', async () => {
+    const app = buildApp(
+      createFakeRepo([
+        makeCase({ title: 'SYNTHETIC A', createdAt: '2026-01-01T00:00:00.000Z' }),
+        makeCase({ title: 'SYNTHETIC B', createdAt: '2026-01-02T00:00:00.000Z' }),
+        makeCase({ title: 'SYNTHETIC C', createdAt: '2026-01-03T00:00:00.000Z' }),
+      ]),
+    );
+
+    const response = await request(app).get('/api/cases').expect(200);
+    expect(response.body.cases.map((c: { title: string }) => c.title)).toEqual([
+      'SYNTHETIC C',
+      'SYNTHETIC B',
+      'SYNTHETIC A',
+    ]);
+    expect(response.body.pagination).toEqual({
+      limit: 10,
+      offset: 0,
+      total: 3,
+      hasMore: false,
+    });
+  });
+
+  it('returns a stable ordered slice with limit and offset', async () => {
+    const app = buildApp(
+      createFakeRepo(
+        Array.from({ length: 5 }, (_, index) =>
+          makeCase({
+            title: `SYNTHETIC Case ${index + 1}`,
+            createdAt: `2026-01-0${index + 1}T00:00:00.000Z`,
+          }),
+        ),
+      ),
+    );
+
+    const response = await request(app).get('/api/cases?limit=2&offset=1').expect(200);
+    expect(response.body.cases.map((c: { title: string }) => c.title)).toEqual([
+      'SYNTHETIC Case 4',
+      'SYNTHETIC Case 3',
+    ]);
+    expect(response.body.pagination).toEqual({
+      limit: 2,
+      offset: 1,
+      total: 5,
+      hasMore: true,
+    });
+  });
+
+  it('reports hasMore false on the final page', async () => {
+    const app = buildApp(
+      createFakeRepo(
+        Array.from({ length: 5 }, (_, index) =>
+          makeCase({
+            title: `SYNTHETIC Case ${index + 1}`,
+            createdAt: `2026-01-0${index + 1}T00:00:00.000Z`,
+          }),
+        ),
+      ),
+    );
+
+    const response = await request(app).get('/api/cases?limit=2&offset=4').expect(200);
+    expect(response.body.cases).toHaveLength(1);
+    expect(response.body.pagination).toEqual({
+      limit: 2,
+      offset: 4,
+      total: 5,
+      hasMore: false,
+    });
+  });
+
+  it('counts only records matching the active status filter', async () => {
+    const app = buildApp(
+      createFakeRepo([
+        makeCase({
+          title: 'SYNTHETIC Open A',
+          status: 'open',
+          createdAt: '2026-01-05T00:00:00.000Z',
+        }),
+        makeCase({
+          title: 'SYNTHETIC Open B',
+          status: 'open',
+          createdAt: '2026-01-04T00:00:00.000Z',
+        }),
+        makeCase({
+          title: 'SYNTHETIC Open C',
+          status: 'open',
+          createdAt: '2026-01-03T00:00:00.000Z',
+        }),
+        makeCase({ title: 'Closed A', status: 'closed', createdAt: '2026-01-02T00:00:00.000Z' }),
+        makeCase({ title: 'Closed B', status: 'closed', createdAt: '2026-01-01T00:00:00.000Z' }),
+      ]),
+    );
+
+    const response = await request(app).get('/api/cases?status=open&limit=1&offset=2').expect(200);
+    expect(response.body.cases.map((c: { title: string }) => c.title)).toEqual([
+      'SYNTHETIC Open C',
+    ]);
+    expect(response.body.pagination).toEqual({
+      limit: 1,
+      offset: 2,
+      total: 3,
+      hasMore: false,
+    });
+  });
+
+  it.each([
+    'limit=0',
+    'limit=51',
+    'limit=-1',
+    'limit=1.5',
+    'limit=abc',
+    'limit=',
+    'limit=1&limit=2',
+    'offset=-1',
+    'offset=1.5',
+    'offset=abc',
+    'offset=',
+    'offset=0&offset=1',
+    'offset=999999999999999999999',
+  ])('rejects invalid pagination query %s', async (query) => {
+    const app = buildApp();
+    const response = await request(app).get(`/api/cases?${query}`).expect(400);
+
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    const paths = response.body.error.details.map((detail: { path: string }) => detail.path);
+    expect(paths).toContain(query.startsWith('limit') ? 'limit' : 'offset');
+  });
+
+  it('accepts the maximum limit', async () => {
+    const app = buildApp();
+    await request(app).get('/api/cases?limit=50').expect(200);
+  });
+
+  it('breaks createdAt ties by ascending id', async () => {
+    const app = buildApp(
+      createFakeRepo([
+        makeCase({
+          id: '00000000-0000-4000-8000-000000000002',
+          title: 'SYNTHETIC Second id',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        }),
+        makeCase({
+          id: '00000000-0000-4000-8000-000000000001',
+          title: 'SYNTHETIC First id',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        }),
+      ]),
+    );
+
+    const response = await request(app).get('/api/cases').expect(200);
+    expect(response.body.cases.map((c: { title: string }) => c.title)).toEqual([
+      'SYNTHETIC First id',
+      'SYNTHETIC Second id',
+    ]);
   });
 });
 

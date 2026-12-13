@@ -11,6 +11,18 @@ export interface Case {
   updatedAt: string;
 }
 
+export interface Pagination {
+  limit: number;
+  offset: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export interface CaseListResponse {
+  cases: Case[];
+  pagination: Pagination;
+}
+
 export interface FieldError {
   path: string;
   message: string;
